@@ -3251,7 +3251,7 @@ fn water_spray_billows(p: vec2<f32>, seed: f32) -> f32 {
 // quad's uv a pixel spans (taken at the fragment's entry, where the
 // derivatives are allowed).
 fn water_crash_lit(in: WaterParticleOut, foot: f32) -> WaterParticleLit {
-    if(in.life<=0.001){discard;}
+    if(in.life<=0.001){return water_particle_none();}
     if(in.kind==11u){return water_crash_sheet_lit(in);}
     let sun=normalize(frame.sun_dir.xyz);
     let day=clamp(frame.sun_dir.z*2.5,0.15,1.0);
@@ -3392,7 +3392,7 @@ fn water_crash_lit(in: WaterParticleOut, foot: f32) -> WaterParticleLit {
         let near=clamp((distance(solid,frame.camera_pos.xyz)-distance(in.world,frame.camera_pos.xyz))/0.35,0.0,1.0);
         alpha*=near;bead_l*=near;bead_a*=near;
     }
-    if(alpha<0.004 && bead_l<0.004){discard;}
+    if(alpha<0.004 && bead_l<0.004){return water_particle_none();}
     // lit as the foam on the water is (water_pixel's foam_light), in the
     // sun's shadow: brighter, it stood out as if fullbright
     let color=water_spray_held((frame.sky_horizon.rgb*(0.25+0.15*up)+frame.sun_color.rgb*(0.04+lit/PI)*forward*shade*day)*0.8);
@@ -3446,7 +3446,7 @@ fn water_crash_sheet_lit(in: WaterParticleOut) -> WaterParticleLit {
     let edge_on=smoothstep(0.06,0.32,abs(dot(normalize(in.normal),view)));
     var alpha=(0.3+0.6*max(white,rim)+fresnel*0.25)*holes*sides*foot*in.life*edge_on;
     alpha=min(alpha,0.95);
-    if(alpha<0.004){discard;}
+    if(alpha<0.004){return water_particle_none();}
     let depth=scene_depth_at(screen_uv(in.clip.xy));
     var a=alpha;
     if(depth>0.0) {
@@ -3466,10 +3466,10 @@ fn water_crash_sheet_lit(in: WaterParticleOut) -> WaterParticleLit {
 // few millimetres shows what is behind it hardly bent.
 const DRIP_BODY: f32 = 0.55;
 fn water_drip_lit(in: WaterParticleOut) -> WaterParticleLit {
-    if(in.life<=0.001){discard;}
+    if(in.life<=0.001){return water_particle_none();}
     let across=in.uv.x;
     let r=1.0-across*across;
-    if(r<=0.0){discard;}
+    if(r<=0.0){return water_particle_none();}
     let view=normalize(frame.camera_pos.xyz-in.world);
     let normal=normalize(in.normal*across+view*sqrt(r));
     let taper=1.0-smoothstep(0.55,1.0,abs(in.uv.y));
@@ -3491,7 +3491,7 @@ fn water_drip_lit(in: WaterParticleOut) -> WaterParticleLit {
         let behind=world_from_depth(suv,depth);
         alpha*=clamp((distance(behind,frame.camera_pos.xyz)-distance(in.world,frame.camera_pos.xyz))/0.05,0.0,1.0);
     }
-    if(alpha<0.003){discard;}
+    if(alpha<0.003){return water_particle_none();}
     // (covering what is behind up to some half at its core: DRIP_BODY)
     return WaterParticleLit(color,alpha,vec3<f32>(0.0),0.0,alpha*DRIP_BODY,false);
 }
@@ -3509,7 +3509,11 @@ struct WaterParticleLit {
     a: f32,
     two: bool,
 }
-// After every discard of the kinds, as each asked it before.
+// An empty pixel. Don't `discard` here instead: it hangs AMD driver 26.11.2.
+fn water_particle_none() -> WaterParticleLit {
+    return WaterParticleLit(vec3<f32>(0.0),0.0,vec3<f32>(0.0),0.0,0.0,false);
+}
+// After every way out of the kinds, as each asked it before.
 fn water_particle_color(in: WaterParticleOut, foot: f32) -> vec4<f32> {
     let lit=water_particle_lit(in,foot);
     let in_water=water_fogs_source(in.world);
@@ -3547,7 +3551,7 @@ fn water_particle_lit(in: WaterParticleOut, foot: f32) -> WaterParticleLit {
         }
         return WaterParticleLit(color,alpha,vec3<f32>(0.0),0.0,alpha,false);
     }
-    let radius=length(in.uv); if(radius>1.0 || in.life<=0.001){discard;}
+    let radius=length(in.uv); if(radius>1.0 || in.life<=0.001){return water_particle_none();}
     var alpha=(1.0-smoothstep(0.2,1.0,radius))*0.4;
     if(in.kind==1u){alpha=exp(-pow((radius-0.8)*14.0,2.0))*0.3+exp(-length(in.uv-vec2<f32>(-0.25,0.3))*18.0)*0.1;}
     let depth=scene_depth_at(screen_uv(in.clip.xy));

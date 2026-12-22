@@ -1889,6 +1889,21 @@ impl WaterGpu {
 
 #[cfg(test)]
 mod tests {
+    /// A `discard` in these functions hangs the GPU on AMD driver 26.11.2.
+    #[test]
+    fn the_water_particles_lighting_never_discards() {
+        let source = crate::env_wgsl();
+        let start = source.find("fn water_crash_lit(").expect("the first lighting function");
+        let len = source[start..].find("fn fs_water_particle(").expect("the entry point after them");
+        let lighting = &source[start..start + len];
+        for function in ["fn water_crash_sheet_lit(", "fn water_drip_lit(", "fn water_particle_lit("] {
+            assert!(lighting.contains(function), "{function} moved: this test no longer reads it");
+        }
+        let code = lighting.lines().map(|line| line.split("//").next().unwrap_or_default());
+        let discards: Vec<_> = code.filter(|line| line.contains("discard")).collect();
+        assert!(discards.is_empty(), "{discards:?}");
+    }
+
     /// The differences read bilinearly are the grid's own, differenced two
     /// cells either side, read bilinearly (`water_fx_sea_at`'s fast way).
     #[test]
