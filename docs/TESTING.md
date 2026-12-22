@@ -11724,9 +11724,10 @@ Human grid validation: remember MFA for account A and B, restart the viewer, the
   `AURORA_DEMO_LOGIN=cards` or `empty`: the login screen's safe graphics
   card, above the driver warning. `offer` is what a start after a GPU stall,
   a device loss or a frozen window shows ("Use the safe graphics" applies the
-  Potato level and keeps the level's values, with the Weather quality and
-  the saved profile it changes, in `graphics-before-safe.json` of the
-  profile folder; "Keep my settings" hides it), unless the Potato level
+  Potato level, turns the enhanced water off (no level touches it) and keeps
+  the level's values, with the Weather quality and the saved profile it
+  changes and the water's switch, in `graphics-before-safe.json` of the
+  profile folder; "Keep my settings" hides it), unless they
   would change nothing of the settings: then no offer, but the way back if
   settings are kept aside, else no card (the demo's values show their card
   whatever the settings; a Use on such settings, here or after the level
@@ -11748,7 +11749,7 @@ Human grid validation: remember MFA for account A and B, restart the viewer, the
   only hides it. Without the
   variable the real state is shown: the crash root's `gpu-trouble` mark,
   consumed at start, the file kept aside, or `--safe`. `--safe` itself works
-  in demo too: it really applies the Potato level and keeps the values
+  in demo too: it really applies them and keeps the values
   aside, in the demo's settings shared by every worktree, so restore them
   from the card before closing.
 - **`AURORA_DEMO_SOFTWARE_GPU=<case>`**, with `AURORA_DEMO=1` and

@@ -1335,7 +1335,7 @@ exe before publishing; the local build also writes it to `version.txt`.
 | `-h`, `--help` | Shows the help |
 | `-V`, `--version` | Prints the built version then exits, with no window, log or network |
 | `--uninstall` | Removes what Aurora registered on this computer, prints it and the folders left, then exits, with no window |
-| `--safe` | Starts on the safe graphics (the Potato level); your graphics settings are kept aside and the login screen offers them back |
+| `--safe` | Starts on the safe graphics (the Potato level, enhanced water off); your graphics settings are kept aside and the login screen offers them back |
 
 - `--title`: the build profile ends the title (Dev, Release, Debug); the log
   file is `aurora-<text>.log` (`aurora-demo-<text>.log` in demo mode).

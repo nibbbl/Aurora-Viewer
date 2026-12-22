@@ -13,10 +13,12 @@
 //! The safe graphics after the graphics card stopped answering. When the
 //! last session ended with the GPU in trouble (stalled, lost, or the window
 //! frozen: `crash::take_gpu_trouble`), the login screen offers to start
-//! with the Potato level. Nothing changes without the user's click: the
+//! with the Potato level, and with the enhanced water off, which no level
+//! touches ([`apply_safe`]). Nothing changes without the user's click: the
 //! settings it replaces are kept aside (`graphics-before-safe.json`: the
-//! level's values, and the Weather quality and saved profile a level
-//! changes too) and the same card then offers them back. The
+//! level's values, the Weather quality and saved profile a level changes
+//! too, and the enhanced water's switch) and the same card then offers them
+//! back. The
 //! Legacy Viewer's equivalent is its safe start (`--safe`:
 //! `LLFeatureManager::setSafe`, the "safe" feature mask applied in
 //! indra/newview/llfeaturemanager.cpp, and the DisplaySetToSafe notice of
@@ -142,11 +144,23 @@ fn queue_path() -> std::path::PathBuf {
     crate::settings::Settings::path()
 }
 
-/// What the Potato level replaces: its values, and what `Preset::apply`
-/// changes beside them (the Weather quality, the saved profile selected), so
-/// that Restore puts back all of it. A file written before these two holds
-/// the values alone: the Weather quality stays as it is then, and no profile
-/// is selected, as after the Potato level.
+/// The safe graphics: the Potato level, and Aurora's enhanced water off. The
+/// levels leave the water alone (graphics_presets.rs: it is experimental and
+/// asked for by hand), so the Potato level kept drawing it, and a card that
+/// its shaders hang (a Radeon driver did, at every water quality) was lost again on the
+/// safe graphics, until the viewer closed. Its quality and its effects stay
+/// as chosen: only the switch goes off.
+fn apply_safe(s: &mut crate::settings::Settings) {
+    Preset::Potato.apply(s);
+    s.water_effects.enabled = false;
+}
+
+/// What the safe graphics replace ([`apply_safe`]): the Potato level's
+/// values, what `Preset::apply` changes beside them (the Weather quality,
+/// the saved profile selected) and the enhanced water's switch, so that
+/// Restore puts back all of it. A file written before these three holds the
+/// values alone: the Weather quality and the water stay as they are then,
+/// and no profile is selected, as after the Potato level.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Backup {
     #[serde(flatten)]
@@ -160,6 +174,9 @@ struct Backup {
     /// still that profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     saved_profile_entry: Option<crate::graphics_presets::saved::Saved>,
+    /// `WaterEffectsSettings::enabled`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    enhanced_water: Option<bool>,
 }
 
 impl Backup {
@@ -170,6 +187,7 @@ impl Backup {
             weather_quality: Some(s.weather.quality),
             saved_profile_entry: saved_profile.as_ref().and_then(|name| s.graphics_saved.get(name)).cloned(),
             saved_profile,
+            enhanced_water: Some(s.water_effects.enabled),
         }
     }
 
@@ -179,8 +197,12 @@ impl Backup {
             weather_quality,
             saved_profile,
             saved_profile_entry,
+            enhanced_water,
         } = self;
         values.write(s);
+        if let Some(enabled) = enhanced_water {
+            s.water_effects.enabled = enabled;
+        }
         if let Some(quality) = weather_quality {
             s.weather.quality = quality;
         }
@@ -515,7 +537,7 @@ impl Job {
                             waiting.card = None;
                         }
                         Ok(()) => {
-                            Preset::Potato.apply(settings);
+                            apply_safe(settings);
                             log::info!("safe graphics on: Potato level, the settings before kept in {FILE}");
                             self.older = false;
                             waiting.card = Some(SafeGraphics::Active);
@@ -953,15 +975,16 @@ fn left_by_hand(kept: bool, level: Option<Preset>) -> bool {
     kept && level != Some(Preset::Potato)
 }
 
-/// Whether the Potato level would change nothing of what it replaces in `s`
-/// (`Preset::apply`): its values, the Weather quality and the saved profile
-/// selected, as the safe graphics left them. Compared exactly, on a copy the
+/// Whether the safe graphics would change nothing of what they replace in `s`
+/// ([`apply_safe`]): the Potato level's values, the Weather quality, the
+/// saved profile selected and the enhanced water's switch, as the safe
+/// graphics left them. Compared exactly, on a copy the
 /// level is applied to: `Preset::matching` rounds the values as the page
 /// shows them and leaves out those of an effect switched off, which the
 /// level still writes.
 fn potato_changes_nothing(s: &crate::settings::Settings) -> bool {
     let mut after = s.clone();
-    Preset::Potato.apply(&mut after);
+    apply_safe(&mut after);
     Backup::read(&after) == Backup::read(s)
 }
 
@@ -1022,7 +1045,7 @@ fn keep_aside(
     let on_potato = potato_changes_nothing(settings);
     let answer = queue_keep_aside(queue, path, on_potato, Backup::read(settings), why, done);
     job.queued(Step::KeepAside { answer }, card);
-    Preset::Potato.apply(settings);
+    apply_safe(settings);
 }
 
 /// `poll` (the answers taken in: whether a step is still unanswered) until
@@ -1449,6 +1472,42 @@ mod tests {
         std::fs::write(&path, b"{\"draw_distance\": \"far\"}").unwrap();
         assert_eq!(read_backup(&path), None);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// No level touches the enhanced water, so the Potato level alone kept
+    /// drawing it: a card its shaders hang was lost again on the safe
+    /// graphics. They turn it off, offer themselves on the Potato level while
+    /// it is on, and Restore turns it back on with its choices untouched.
+    #[test]
+    fn the_safe_graphics_turn_the_enhanced_water_off_and_restore_it() {
+        let mut settings = crate::settings::Settings::default();
+        Preset::Potato.apply(&mut settings);
+        settings.water_effects.enabled = true;
+        settings.water_effects.quality = 3;
+        settings.water_effects.bubbles = false;
+        let chosen = settings.water_effects.clone();
+        assert!(!potato_changes_nothing(&settings), "the water alone is something to change");
+        assert!(offered(true, potato_changes_nothing(&settings)));
+        let before = Backup::read(&settings);
+        apply_safe(&mut settings);
+        assert!(!settings.water_effects.enabled);
+        assert_eq!((settings.water_effects.quality, settings.water_effects.bubbles), (3, false));
+        assert_eq!(Preset::matching(&settings), Some(Preset::Potato));
+        assert!(potato_changes_nothing(&settings), "nothing left to change");
+        before.write(&mut settings);
+        assert!(settings.water_effects == chosen);
+        // water that was off stays off
+        settings.water_effects.enabled = false;
+        let before = Backup::read(&settings);
+        apply_safe(&mut settings);
+        before.write(&mut settings);
+        assert!(!settings.water_effects.enabled);
+        // a file from before the switch was kept leaves the water as it is
+        let old: Backup = serde_json::from_slice(&serde_json::to_vec(&Values::read(&settings)).unwrap()).expect("values alone");
+        assert_eq!(old.enhanced_water, None);
+        settings.water_effects.enabled = true;
+        old.write(&mut settings);
+        assert!(settings.water_effects.enabled);
     }
 
     /// A backup written before the Weather quality and the saved profile
